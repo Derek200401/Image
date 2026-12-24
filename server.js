@@ -102,12 +102,10 @@ app.get('/view/:filename', (req, res) => {
   <meta property="og:title" content="${title}" />
   <meta property="og:url" content="${viewUrl}" />
   ${ogMeta}
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body class="view">
-  <header><a class="brand" href="/">Wanito Server</a><span class="count">${title}</span></header>
-  <main class="stage">${body}</main>
+  ${body}
 </body>
 </html>`);
 });

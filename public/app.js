@@ -1,8 +1,5 @@
 const gallery = document.getElementById('gallery');
 const count = document.getElementById('count');
-const player = document.getElementById('player');
-const playerBody = document.getElementById('playerBody');
-const playerName = document.getElementById('playerName');
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -16,21 +13,6 @@ function formatSize(b) {
   return (b / 1024 / 1024).toFixed(1) + ' MB';
 }
 
-function openPlayer(file) {
-  const media = file.type === 'video'
-    ? el('video', { src: file.url, controls: true, playsInline: true })
-    : el('img', { src: file.url, alt: file.name });
-  playerName.textContent = file.name;
-  playerBody.replaceChildren(media);
-  player.showModal();
-  // Galing sa click ng user, kaya puwedeng tumugtog nang may tunog
-  if (file.type === 'video') media.play().catch(() => {});
-}
-
-document.getElementById('close').onclick = () => player.close();
-player.onclick = (e) => { if (e.target === player) player.close(); };
-player.onclose = () => playerBody.replaceChildren();
-
 function card(file) {
   const isVideo = file.type === 'video';
   // #t=0.1 para may lumabas na unang frame bilang thumbnail
@@ -38,11 +20,10 @@ function card(file) {
     ? el('video', { src: file.url + '#t=0.1', preload: 'metadata', muted: true, playsInline: true, tabIndex: -1 })
     : el('img', { src: file.url, alt: '', loading: 'lazy' });
 
-  const thumb = el('button', { type: 'button', className: 'thumb', ariaLabel: 'Buksan ang ' + file.name }, thumbMedia);
-  if (isVideo) thumb.append(el('span', { className: 'play' }));
-  thumb.onclick = () => openPlayer(file);
-
   const viewUrl = `${location.origin}/view/${encodeURIComponent(file.name)}`;
+  // Sa /view page ang preview: video o larawan lang, walang ibang laman
+  const thumb = el('a', { href: viewUrl, className: 'thumb', ariaLabel: 'Buksan ang ' + file.name }, thumbMedia);
+  if (isVideo) thumb.append(el('span', { className: 'play' }));
   const copy = el('button', { type: 'button', className: 'btn filled' }, 'Kopyahin ang link');
   copy.onclick = async () => {
     try {
