@@ -1,10 +1,11 @@
 const express = require('express');
-const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+// Para maging https ang mga link sa likod ng Railway proxy
+app.set('trust proxy', true);
 const MEDIA_DIR = path.join(__dirname, 'media');
 
 // Siguraduhing existing ang folder
@@ -23,12 +24,17 @@ function listMedia() {
       const stat = fs.statSync(path.join(MEDIA_DIR, f));
       return {
         name: f,
-        url: '/media/' + encodeURIComponent(f),
+        // ?v= para hindi magamit ng browser ang lumang naka-cache na file
+        url: `/media/${encodeURIComponent(f)}?v=${stat.size}`,
         type: VIDEO_EXT.includes(ext) ? 'video' : 'image',
         isGif: ext === '.gif',
         size: stat.size
       };
     });
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 }
 
 // Serve raw media (may Range support na ito for video streaming)
@@ -46,29 +52,6 @@ app.get('/api/files', (req, res) => {
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
-});
-
-// Upload endpoint
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, MEDIA_DIR),
-  filename: (req, file, cb) => {
-    const safe = file.originalname.replace(/[^\w.\-]/g, '_');
-    cb(null, safe);
-  }
-});
-const upload = multer({
-  storage,
-  limits: { fileSize: 500 * 1024 * 1024 } // 500MB
-});
-
-app.post('/upload', upload.single('file'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Walang file' });
-  const ext = path.extname(req.file.filename).toLowerCase();
-  if (!ALL_EXT.includes(ext)) {
-    fs.unlinkSync(req.file.path);
-    return res.status(400).json({ error: 'Hindi supported ang file type' });
-  }
-  res.json({ ok: true, name: req.file.filename });
 });
 
 // Preview page: ito yung link na ibabahagi mo
@@ -102,34 +85,29 @@ app.get('/view/:filename', (req, res) => {
     <meta name="twitter:image" content="${mediaUrl}" />
   `;
 
+  const src = `/media/${encodeURIComponent(filename)}?v=${fs.statSync(fullPath).size}`;
+  const title = escapeHtml(filename);
+  // Walang "muted": may tunog ang video
   const body = isVideo
-    ? `<video src="/media/${encodeURIComponent(filename)}" controls autoplay muted playsinline></video>`
-    : `<img src="/media/${encodeURIComponent(filename)}" alt="${filename}" />`;
+    ? `<video src="${src}" controls autoplay playsinline></video>`
+    : `<img src="${src}" alt="${title}" />`;
 
   res.send(`<!DOCTYPE html>
-<html lang="en">
+<html lang="tl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>${filename}</title>
-  <meta property="og:title" content="${filename}" />
+  <title>${title} · Wanito Server</title>
+  <meta property="og:site_name" content="Wanito Server" />
+  <meta property="og:title" content="${title}" />
   <meta property="og:url" content="${viewUrl}" />
   ${ogMeta}
-  <style>
-    *{margin:0;padding:0;box-sizing:border-box}
-    html,body{
-      width:100%;height:100%;background:#000;
-      display:flex;align-items:center;justify-content:center;
-      overflow:hidden;
-    }
-    video,img{
-      max-width:100%;max-height:100vh;display:block;
-      object-fit:contain;
-    }
-  </style>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" />
+  <link rel="stylesheet" href="/style.css" />
 </head>
-<body>
-  ${body}
+<body class="view">
+  <header><a class="brand" href="/">Wanito Server</a><span class="count">${title}</span></header>
+  <main class="stage">${body}</main>
 </body>
 </html>`);
 });

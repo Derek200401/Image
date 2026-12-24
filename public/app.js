@@ -1,87 +1,82 @@
 const gallery = document.getElementById('gallery');
-const count   = document.getElementById('count');
-const fileInput = document.getElementById('fileInput');
+const count = document.getElementById('count');
+const player = document.getElementById('player');
+const playerBody = document.getElementById('playerBody');
+const playerName = document.getElementById('playerName');
 
-function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, c => ({
-    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-  }[c]));
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
 }
 
 function formatSize(b) {
   if (b < 1024) return b + ' B';
-  if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
-  return (b/1024/1024).toFixed(1) + ' MB';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function openPlayer(file) {
+  const media = file.type === 'video'
+    ? el('video', { src: file.url, controls: true, playsInline: true })
+    : el('img', { src: file.url, alt: file.name });
+  playerName.textContent = file.name;
+  playerBody.replaceChildren(media);
+  player.showModal();
+  // Galing sa click ng user, kaya puwedeng tumugtog nang may tunog
+  if (file.type === 'video') media.play().catch(() => {});
+}
+
+document.getElementById('close').onclick = () => player.close();
+player.onclick = (e) => { if (e.target === player) player.close(); };
+player.onclose = () => playerBody.replaceChildren();
+
+function card(file) {
+  const isVideo = file.type === 'video';
+  // #t=0.1 para may lumabas na unang frame bilang thumbnail
+  const thumbMedia = isVideo
+    ? el('video', { src: file.url + '#t=0.1', preload: 'metadata', muted: true, playsInline: true, tabIndex: -1 })
+    : el('img', { src: file.url, alt: '', loading: 'lazy' });
+
+  const thumb = el('button', { type: 'button', className: 'thumb', ariaLabel: 'Buksan ang ' + file.name }, thumbMedia);
+  if (isVideo) thumb.append(el('span', { className: 'play' }));
+  thumb.onclick = () => openPlayer(file);
+
+  const viewUrl = `${location.origin}/view/${encodeURIComponent(file.name)}`;
+  const copy = el('button', { type: 'button', className: 'btn filled' }, 'Kopyahin ang link');
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(viewUrl);
+      copy.textContent = 'Nakopya na';
+      setTimeout(() => { copy.textContent = 'Kopyahin ang link'; }, 1500);
+    } catch {
+      prompt('Kopyahin ang link:', viewUrl);
+    }
+  };
+
+  const kind = file.isGif ? 'GIF' : isVideo ? 'Video' : 'Larawan';
+  return el('article', { className: 'card' },
+    thumb,
+    el('div', { className: 'info' },
+      el('div', { className: 'name', title: file.name }, file.name),
+      el('div', { className: 'meta' }, `${kind} · ${formatSize(file.size)}`),
+      el('div', { className: 'actions' },
+        copy,
+        el('a', { className: 'btn', href: file.url, download: file.name }, 'I-download'))));
 }
 
 async function load() {
-  const res = await fetch('/api/files');
-  const files = await res.json();
-  count.textContent = `${files.length} file${files.length !== 1 ? 's' : ''}`;
-
-  if (!files.length) {
-    gallery.innerHTML = '<p class="empty">Walang laman ang <code>media/</code> folder. Mag-upload o maglagay ng file.</p>';
-    return;
-  }
-
-  gallery.innerHTML = files.map(f => {
-    const name = escapeHtml(f.name);
-    const viewUrl = `${location.origin}/view/${encodeURIComponent(f.name)}`;
-    const directUrl = `${location.origin}${f.url}`;
-
-    const mediaTag = f.type === 'video'
-      ? `<video src="${f.url}" muted preload="metadata" playsinline></video>`
-      : `<img src="${f.url}" loading="lazy" alt="${name}" />`;
-
-    return `
-      <div class="card">
-        <a class="thumb" href="${viewUrl}" target="_blank" rel="noopener">
-          ${mediaTag}
-          <span class="badge">${f.type}${f.isGif ? ' · gif' : ''}</span>
-        </a>
-        <div class="info">
-          <div class="name" title="${name}">${name}</div>
-          <div class="size">${formatSize(f.size)}</div>
-          <div class="links">
-            <button data-link="${viewUrl}">🔗 Preview Link</button>
-            <button data-link="${directUrl}">📥 Direct Link</button>
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  gallery.querySelectorAll('button[data-link]').forEach(btn => {
-    btn.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(btn.dataset.link);
-        const orig = btn.textContent;
-        btn.textContent = '✓ Copied!';
-        setTimeout(() => btn.textContent = orig, 1500);
-      } catch (e) {
-        prompt('Copy this link:', btn.dataset.link);
-      }
-    };
-  });
-}
-
-// Upload
-fileInput.onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const fd = new FormData();
-  fd.append('file', file);
-  count.textContent = 'Uploading...';
   try {
-    const r = await fetch('/upload', { method: 'POST', body: fd });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'Upload failed');
-    await load();
-  } catch (err) {
-    alert('Upload error: ' + err.message);
-    await load();
+    const res = await fetch('/api/files');
+    if (!res.ok) throw new Error(res.status);
+    const files = await res.json();
+    count.textContent = `${files.length} file`;
+    gallery.replaceChildren(...(files.length
+      ? files.map(card)
+      : [el('p', { className: 'empty' }, 'Wala pang laman. Maglagay ng file sa media folder sa GitHub.')]));
+  } catch {
+    gallery.replaceChildren(el('p', { className: 'empty' }, 'Hindi ma-load ang mga file. I-refresh ang page.'));
   }
-  fileInput.value = '';
-};
+}
 
 load();
