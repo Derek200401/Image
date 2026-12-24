@@ -71,10 +71,8 @@ app.post('/upload', upload.single('file'), (req, res) => {
   res.json({ ok: true, name: req.file.filename });
 });
 
-// ─────────────────────────────────────────────
-// PREVIEW PAGE — ito yung link na ibabahagi mo
-// Video/image lang ang makikita + OG meta tags
-// ─────────────────────────────────────────────
+// Preview page: ito yung link na ibabahagi mo
+// (video/image lang ang makikita, may OG meta tags)
 app.get('/view/:filename', (req, res) => {
   const filename = path.basename(req.params.filename); // iwas path traversal
   const fullPath = path.join(MEDIA_DIR, filename);
